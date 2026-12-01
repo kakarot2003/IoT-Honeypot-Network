@@ -2,7 +2,7 @@
 
 ## Data flow
 
-1. **Cowrie** (container) writes one JSON object per event to `honeypot/logs/cowrie.json`. The pipeline uses these event types:
+1. **Cowrie** (container) writes one JSON object per event to `honeypot/var/log/cowrie/cowrie.json`. The pipeline uses these event types:
    `cowrie.session.connect`, `cowrie.client.version`, `cowrie.login.failed`, `cowrie.login.success`,
    `cowrie.command.input`, `cowrie.session.file_download`, `cowrie.session.closed`.
 2. **`log_parser.py`** groups events by `session` into one row each and writes `data/sessions.csv`. List fields are stored as JSON strings.

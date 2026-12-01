@@ -70,7 +70,7 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). In short: move your real SSH daemo
 - Run it only on a dedicated, disposable VM with nothing else on it.
 - Keep admin SSH on a separate port, open only to your IP in the security group.
 - The dashboard binds to `127.0.0.1`. Reach it with `ssh -L 5000:127.0.0.1:5000 …` and never expose it publicly.
-- Treat anything in `honeypot/downloads/` as live malware: don't run it, and don't commit it.
+- Treat anything in `honeypot/var/lib/cowrie/downloads/` as live malware: don't run it, and don't commit it.
 
 ## License
 

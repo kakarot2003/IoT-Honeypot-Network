@@ -98,13 +98,17 @@ def main(argv: list[str] | None = None) -> int:
     offenders = select_offenders(sessions, args.max_failed, load_whitelist(args.whitelist))
     state = load_state(args.state)
 
+    if args.apply:
+        # Re-assert earlier blocks: iptables rules don't survive a reboot, but the state file does.
+        for ip in state:
+            block(ip, apply=True)
+
     new = 0
     for ip, reason in sorted(offenders.items()):
         if ip in state:
             continue
         if block(ip, args.apply):
-            state[ip] = {"reason": reason, "blocked_at": datetime.now(timezone.utc).isoformat(),
-                         "applied": args.apply}
+            state[ip] = {"reason": reason, "blocked_at": datetime.now(timezone.utc).isoformat()}
             new += 1
 
     if args.apply:  # don't record dry runs as real blocks

@@ -26,7 +26,7 @@
 5. **Start the honeypot:**
    ```bash
    docker compose -f honeypot/docker-compose.yml up -d
-   tail -f honeypot/logs/cowrie.json
+   tail -f honeypot/var/log/cowrie/cowrie.json
    ```
 
 6. **Optional GeoIP:** download `GeoLite2-City.mmdb` and `GeoLite2-ASN.mmdb` from MaxMind (free account), then pass `--geoip-db` / `--asn-db` to `log_parser.py`.

@@ -12,12 +12,12 @@ services:
     volumes:
       - ./etc/cowrie.cfg:/cowrie/cowrie-git/etc/cowrie.cfg:ro
       - ./etc/userdb.txt:/cowrie/cowrie-git/etc/userdb.txt:ro
-      - ./logs:/cowrie/cowrie-git/var/log/cowrie
-      - ./downloads:/cowrie/cowrie-git/var/lib/cowrie/downloads
+      # Whole var/ is writable (logs, TTY recordings, downloads); the rest of the
+      # container stays read-only.
+      - ./var:/cowrie/cowrie-git/var
     read_only: true
     tmpfs:
       - /tmp
-      - /cowrie/cowrie-git/var/run
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 512m

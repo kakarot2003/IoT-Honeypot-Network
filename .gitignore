@@ -1,6 +1,5 @@
 .venv/
 __pycache__/
 data/
-honeypot/logs/
-honeypot/downloads/
+honeypot/var/
 *.mmdb
