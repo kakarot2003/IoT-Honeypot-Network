@@ -11,6 +11,8 @@ HONEYNET="172.30.0.0/24"
 ALLOW_DOWNLOADS="${ALLOW_DOWNLOADS:-1}"   # 1 = let Cowrie fetch payloads over HTTP/S so we can hash them
 
 if [[ $EUID -ne 0 ]]; then echo "run as root" >&2; exit 1; fi
+# iptables-persistent otherwise stops at an interactive "save current rules?" prompt
+export DEBIAN_FRONTEND=noninteractive
 
 echo "[*] Installing packages"
 apt-get update -qq

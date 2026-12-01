@@ -31,8 +31,13 @@ def load_whitelist(path: Path | None) -> list[ipaddress._BaseNetwork]:
     if path and path.exists():
         for line in path.read_text().splitlines():
             line = line.split("#", 1)[0].strip()
-            if line:
+            if not line:
+                continue
+            try:
                 nets.append(ipaddress.ip_network(line, strict=False))
+            except ValueError:
+                # A typo must not stop the whole IPS; report it and carry on.
+                print(f"whitelist: ignoring invalid entry {line!r}", file=sys.stderr)
     return nets
 
 
@@ -59,8 +64,8 @@ def select_offenders(sessions: pd.DataFrame, max_failed: int, whitelist) -> dict
     offenders = {}
     for ip, row in per_ip.iterrows():
         try:
-            if is_whitelisted(str(ip), whitelist):
-                continue
+            if ipaddress.ip_address(str(ip)).version != 4 or is_whitelisted(str(ip), whitelist):
+                continue  # iptables is IPv4-only; the honeypot is published on IPv4
         except ValueError:
             continue  # not a valid IP, never pass it to iptables
         if row["downloads"] or row["wget_cmds"]:
