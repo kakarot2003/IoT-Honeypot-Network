@@ -1,0 +1,32 @@
+# Cowrie SSH/Telnet honeypot posing as a hospital telemetry gateway.
+# Host port 22/23 -> container 2222/2223. Move your real sshd to another port FIRST
+# (see docs/DEPLOYMENT.md), or you will lose access to the server.
+services:
+  cowrie:
+    image: cowrie/cowrie:latest
+    container_name: cowrie
+    restart: unless-stopped
+    ports:
+      - "22:2222"
+      - "23:2223"
+    volumes:
+      - ./etc/cowrie.cfg:/cowrie/cowrie-git/etc/cowrie.cfg:ro
+      - ./etc/userdb.txt:/cowrie/cowrie-git/etc/userdb.txt:ro
+      - ./logs:/cowrie/cowrie-git/var/log/cowrie
+      - ./downloads:/cowrie/cowrie-git/var/lib/cowrie/downloads
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /cowrie/cowrie-git/var/run
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 200
+    networks: [honeynet]
+
+networks:
+  honeynet:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24   # setup.sh restricts egress from this subnet
