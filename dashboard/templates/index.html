@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Honeypot Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #0f1419; color: #e6e6e6; }
+  header { padding: 16px 24px; border-bottom: 1px solid #2a2f36; }
+  h1 { margin: 0; font-size: 20px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; padding: 16px 24px; }
+  .card { background: #171c22; border: 1px solid #2a2f36; border-radius: 8px; padding: 16px; }
+  .card h2 { margin: 0 0 12px; font-size: 14px; color: #9aa4ae; text-transform: uppercase; letter-spacing: .05em; }
+  .stats { display: flex; flex-wrap: wrap; gap: 24px; }
+  .stat b { display: block; font-size: 26px; color: #fff; }
+  .stat span { font-size: 12px; color: #9aa4ae; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { padding: 4px 6px; text-align: left; border-bottom: 1px solid #232830; }
+  code { color: #f0b37e; word-break: break-all; }
+  .bar { fill: #4f9dde; } .label { fill: #c9d1d9; font-size: 12px; }
+</style>
+</head>
+<body>
+<header><h1>IoT Honeypot &mdash; attack overview</h1></header>
+<div class="grid">
+  <div class="card" style="grid-column: 1 / -1"><h2>Summary</h2><div id="stats" class="stats"></div></div>
+  <div class="card"><h2>Sessions by country</h2><svg id="countries" width="100%"></svg></div>
+  <div class="card"><h2>Top credentials tried</h2><svg id="creds" width="100%"></svg></div>
+  <div class="card"><h2>MITRE ATT&amp;CK techniques</h2><table id="attack"></table></div>
+  <div class="card"><h2>Top commands</h2><table id="commands"></table></div>
+  <div class="card"><h2>Payload hashes (SHA-256)</h2><table id="hashes"></table></div>
+  <div class="card"><h2>Blocked IPs</h2><table id="blocked"></table></div>
+</div>
+<script>
+function barChart(sel, rows, key, val) {
+  rows = rows.slice(0, 10);
+  const w = document.querySelector(sel).clientWidth || 380, rowH = 24, labelW = 150;
+  const svg = d3.select(sel).attr("height", rows.length * rowH + 4);
+  const x = d3.scaleLinear().domain([0, d3.max(rows, d => d[val]) || 1]).range([0, w - labelW - 40]);
+  const g = svg.selectAll("g").data(rows).join("g").attr("transform", (d, i) => `translate(0,${i * rowH})`);
+  g.append("text").attr("class", "label").attr("y", 16).text(d => String(d[key]).slice(0, 22));
+  g.append("rect").attr("class", "bar").attr("x", labelW).attr("y", 4).attr("height", rowH - 8).attr("width", d => x(d[val]));
+  g.append("text").attr("class", "label").attr("x", d => labelW + x(d[val]) + 6).attr("y", 16).text(d => d[val]);
+}
+function table(sel, header, rows) {
+  const t = d3.select(sel);
+  t.append("tr").selectAll("th").data(header).join("th").text(d => d);
+  t.selectAll("tr.r").data(rows).join("tr").attr("class", "r")
+    .selectAll("td").data(r => r).join("td").html(d => d);
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+Promise.all([fetch("/api/iocs").then(r => r.json()), fetch("/api/blocked").then(r => r.json())]).then(([d, blocked]) => {
+  const s = d.summary || {};
+  const stats = [["Sessions", s.sessions], ["Unique IPs", s.unique_ips], ["Failed logins", s.failed_logins],
+                 ["Successful logins", s.successful_logins], ["Sessions w/ commands", s.sessions_with_commands],
+                 ["Payload hashes", s.unique_payload_hashes], ["IPs blocked", Object.keys(blocked).length]];
+  d3.select("#stats").selectAll("div").data(stats).join("div").attr("class", "stat")
+    .html(([k, v]) => `<b>${v ?? 0}</b><span>${k}</span>`);
+  barChart("#countries", d.by_country || [], "country", "sessions");
+  barChart("#creds", d.credentials || [], "credential", "count");
+  table("#attack", ["ID", "Technique", "Sessions"], (d.attack_techniques || []).map(t => [esc(t.id), esc(t.name), t.sessions]));
+  table("#commands", ["Command", "Count"], (d.commands || []).slice(0, 15).map(c => [`<code>${esc(c.command)}</code>`, c.count]));
+  table("#hashes", ["SHA-256"], (d.sha256 || []).map(h => [`<code>${esc(h)}</code>`]));
+  table("#blocked", ["IP", "Reason", "Blocked at"], Object.entries(blocked).map(([ip, b]) => [esc(ip), esc(b.reason), esc(b.blocked_at)]));
+});
+</script>
+</body>
+</html>

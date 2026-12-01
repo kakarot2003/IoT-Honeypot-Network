@@ -1,0 +1,11 @@
+# username:uid:password   (! = deny, * = any). Default IoT creds are accepted so
+# attackers get a shell and reveal their commands.
+root:x:!root
+root:x:!123456
+root:x:admin
+root:x:12345
+root:x:vizxv
+admin:x:admin
+admin:x:1234
+support:x:support
+user:x:user
