@@ -21,8 +21,9 @@ python3 -m venv "$REPO/.venv"
 "$REPO/.venv/bin/pip" install -q -r "$REPO/requirements.txt"
 
 echo "[*] Log directories (Cowrie runs as uid 999 in the container)"
-mkdir -p "$REPO/honeypot/logs" "$REPO/honeypot/downloads" "$REPO/data"
-chown -R 999:999 "$REPO/honeypot/logs" "$REPO/honeypot/downloads"
+mkdir -p "$REPO/honeypot/var/log/cowrie" "$REPO/honeypot/var/lib/cowrie/tty" \
+         "$REPO/honeypot/var/lib/cowrie/downloads" "$REPO/honeypot/var/run" "$REPO/data"
+chown -R 999:999 "$REPO/honeypot/var"
 
 echo "[*] Firewall: IPS chain, hooked into INPUT and DOCKER-USER"
 iptables -w -N "$CHAIN" 2>/dev/null || true
@@ -48,10 +49,10 @@ fi
 add_rule -s "$HONEYNET" -j DROP
 netfilter-persistent save >/dev/null
 
-echo "[*] Cron: run the IPS every 5 minutes, refresh IoCs every 15"
+echo "[*] Cron: run the IPS every 5 minutes, refresh IoCs every 15 (all rotated logs)"
 cat > /etc/cron.d/honeypot <<EOF
-*/5 * * * * root cd $REPO && .venv/bin/python scripts/ips_blocker.py --input honeypot/logs/cowrie.json --apply >> data/ips.log 2>&1
-*/15 * * * * root cd $REPO && .venv/bin/python scripts/log_parser.py --input honeypot/logs/cowrie.json && .venv/bin/python scripts/ioc_extractor.py >> data/pipeline.log 2>&1
+*/5 * * * * root cd $REPO && .venv/bin/python scripts/ips_blocker.py --input honeypot/var/log/cowrie/cowrie.json --apply >> data/ips.log 2>&1
+*/15 * * * * root cd $REPO && { .venv/bin/python scripts/log_parser.py --input honeypot/var/log/cowrie/cowrie.json* && .venv/bin/python scripts/ioc_extractor.py; } >> data/pipeline.log 2>&1
 EOF
 
 echo "[+] Done. Start the honeypot with: docker compose -f honeypot/docker-compose.yml up -d"

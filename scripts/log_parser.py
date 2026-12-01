@@ -6,7 +6,7 @@ cowrie.command.input, ...). This script groups those events by session ID and
 writes a flat table that the IoC extractor, IPS and dashboard all read.
 
 Usage:
-    python3 scripts/log_parser.py --input honeypot/logs/cowrie.json --out data/sessions.csv
+    python3 scripts/log_parser.py --input honeypot/var/log/cowrie/cowrie.json --out data/sessions.csv
 """
 from __future__ import annotations
 

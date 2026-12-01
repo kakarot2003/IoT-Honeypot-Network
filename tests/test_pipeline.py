@@ -96,3 +96,15 @@ def test_dashboard_api(tmp_path, monkeypatch):
     assert client.get("/api/iocs").get_json()["summary"]["sessions"] == 3
     assert client.get("/api/blocked").get_json() == {}
     assert client.get("/").status_code == 200
+
+
+def test_ips_apply_reasserts_old_blocks(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(ips_blocker, "block", lambda ip, apply: calls.append(ip) or True)
+    state = tmp_path / "blocked.json"
+    state.write_text(json.dumps({"198.51.100.250": {"reason": "old", "blocked_at": "x"}}))
+    ips_blocker.main(["--input", str(SAMPLE), "--state", str(state),
+                      "--whitelist", str(tmp_path / "none"), "--apply"])
+    saved = json.loads(state.read_text())
+    assert calls[0] == "198.51.100.250"          # old block re-applied after a reboot
+    assert len(saved) > 1 and "198.51.100.250" in saved
