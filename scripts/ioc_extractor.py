@@ -28,7 +28,8 @@ URL_RE = re.compile(r"\b(?:https?|ftp|tftp)://[^\s'\";|&]+", re.IGNORECASE)
 # (technique id, name, regex over a single command). Kept small and explainable on purpose.
 COMMAND_RULES = [
     ("T1082", "System Information Discovery", r"\b(uname|cat /proc/cpuinfo|lscpu|nproc|free -m)\b"),
-    ("T1033", "System Owner/User Discovery", r"\b(whoami|id|w)\b"),
+    # Only when the command itself is whoami/id/w, so "--id" or a file named "w" don't match
+    ("T1033", "System Owner/User Discovery", r"(?:^|[;&|]\s*)(?:whoami|id|w)(?:\s|$)"),
     ("T1105", "Ingress Tool Transfer", r"\b(wget|curl|tftp|ftpget|scp)\b"),
     ("T1222.002", "Linux File Permissions Modification", r"\bchmod\b"),
     ("T1053.003", "Scheduled Task/Job: Cron", r"\bcrontab\b|/etc/cron"),
