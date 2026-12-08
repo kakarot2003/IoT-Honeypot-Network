@@ -9,6 +9,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 CHAIN="HONEYPOT-IPS"
 HONEYNET="172.30.0.0/24"
 ALLOW_DOWNLOADS="${ALLOW_DOWNLOADS:-1}"   # 1 = let Cowrie fetch payloads over HTTP/S so we can hash them
+BLOCK_DAYS="${BLOCK_DAYS:-30}"           # IPS blocks expire after this many days (0 = never)
 
 if [[ $EUID -ne 0 ]]; then echo "run as root" >&2; exit 1; fi
 # iptables-persistent otherwise stops at an interactive "save current rules?" prompt
@@ -51,10 +52,25 @@ fi
 add_rule -s "$HONEYNET" -j DROP
 netfilter-persistent save >/dev/null
 
-echo "[*] Cron: run the IPS every 5 minutes, refresh IoCs every 15 (all rotated logs)"
+echo "[*] Cron: IPS every 5 min; sessions, IoCs, feed and report every 15 min"
+expire=""
+if [[ "$BLOCK_DAYS" != "0" ]]; then expire="--expire-days $BLOCK_DAYS"; fi
+# GeoLite2 files are optional: put them in data/ and they're picked up, otherwise IPs stay "unknown".
 cat > /etc/cron.d/honeypot <<EOF
-*/5 * * * * root cd $REPO && .venv/bin/python scripts/ips_blocker.py --input honeypot/var/log/cowrie/cowrie.json --apply >> data/ips.log 2>&1
-*/15 * * * * root cd $REPO && { .venv/bin/python scripts/log_parser.py --input honeypot/var/log/cowrie/cowrie.json* && .venv/bin/python scripts/ioc_extractor.py; } >> data/pipeline.log 2>&1
+*/5 * * * * root cd $REPO && .venv/bin/python scripts/ips_blocker.py --input honeypot/var/log/cowrie/cowrie.json --apply $expire >> data/ips.log 2>&1
+*/15 * * * * root cd $REPO && { .venv/bin/python scripts/log_parser.py --input honeypot/var/log/cowrie/cowrie.json* --geoip-db data/GeoLite2-City.mmdb --asn-db data/GeoLite2-ASN.mmdb && .venv/bin/python scripts/ioc_extractor.py --feed && .venv/bin/python scripts/report.py; } >> data/pipeline.log 2>&1
+EOF
+
+echo "[*] Logrotate for the pipeline logs"
+cat > /etc/logrotate.d/honeypot <<EOF
+$REPO/data/*.log {
+  weekly
+  rotate 8
+  compress
+  missingok
+  notifempty
+  copytruncate
+}
 EOF
 
 echo "[+] Done. Start the honeypot with: docker compose -f honeypot/docker-compose.yml up -d"

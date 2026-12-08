@@ -1,0 +1,14 @@
+# Tooling config only; the project is run as plain scripts (see README / Makefile).
+[tool.ruff]
+line-length = 130
+target-version = "py310"
+extend-exclude = ["dashboard/static"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "I", "UP", "C4", "PLW1510"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["log_parser", "geolocation", "ioc_extractor", "ips_blocker", "report", "app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

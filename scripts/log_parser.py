@@ -31,6 +31,10 @@ def read_events(paths: list[Path]) -> pd.DataFrame:
     """Load Cowrie JSON-lines files, skipping lines that are not valid JSON."""
     rows = []
     for path in paths:
+        if not path.is_file():
+            # e.g. a fresh install where Cowrie hasn't logged yet, or an unmatched cron glob
+            print(f"warning: {path} not found, skipping", file=sys.stderr)
+            continue
         with path.open(encoding="utf-8", errors="replace") as fh:
             for line in fh:
                 line = line.strip()
@@ -56,8 +60,11 @@ def build_sessions(events: pd.DataFrame, geo: GeoResolver | None = None) -> pd.D
     geo = geo or GeoResolver()
     records = []
     for session_id, ev in events.sort_values("timestamp").groupby("session", sort=False):
-        def of(eventid: str) -> pd.DataFrame:
-            return ev[ev["eventid"] == eventid]
+        by_type = dict(list(ev.groupby("eventid")))
+        empty = ev.iloc[0:0]
+
+        def of(eventid: str, by_type=by_type, empty=empty) -> pd.DataFrame:
+            return by_type.get(eventid, empty)
 
         connect = of("cowrie.session.connect")
         first = connect.iloc[0] if not connect.empty else ev.iloc[0]
@@ -105,10 +112,15 @@ def save_sessions(sessions: pd.DataFrame, out: Path) -> None:
 
 def load_sessions(path: Path) -> pd.DataFrame:
     if path.suffix == ".json":
-        return pd.read_json(path, orient="records")
-    df = pd.read_csv(path)
-    for col in ("credentials", "commands", "download_urls", "download_sha256"):
-        df[col] = df[col].apply(json.loads)
+        df = pd.read_json(path, orient="records", convert_dates=False)
+    else:
+        df = pd.read_csv(path)
+        for col in ("credentials", "commands", "download_urls", "download_sha256"):
+            df[col] = df[col].apply(json.loads)
+    if df.empty:
+        return pd.DataFrame(columns=SESSION_COLUMNS)
+    for col in ("start", "end"):
+        df[col] = pd.to_datetime(df[col], utc=True, errors="coerce")
     return df
 
 

@@ -4,67 +4,146 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Honeypot Dashboard</title>
-<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<!-- D3 v7.9.2, vendored so the dashboard works offline and loads no third-party code (ISC licence: static/d3.LICENSE) -->
+<script src="{{ url_for('static', filename='d3.v7.min.js') }}"></script>
 <style>
   body { font-family: system-ui, sans-serif; margin: 0; background: #0f1419; color: #e6e6e6; }
-  header { padding: 16px 24px; border-bottom: 1px solid #2a2f36; }
+  header { display: flex; align-items: baseline; gap: 16px; padding: 16px 24px; border-bottom: 1px solid #2a2f36; }
   h1 { margin: 0; font-size: 20px; }
+  #updated { font-size: 12px; color: #9aa4ae; margin-left: auto; }
+  #error { display: none; margin: 16px 24px 0; padding: 10px 14px; border-radius: 6px; background: #3a1d1d; color: #ffb4b4; font-size: 14px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; padding: 16px 24px; }
-  .card { background: #171c22; border: 1px solid #2a2f36; border-radius: 8px; padding: 16px; }
+  .card { background: #171c22; border: 1px solid #2a2f36; border-radius: 8px; padding: 16px; min-width: 0; }
+  .card.wide { grid-column: 1 / -1; }
   .card h2 { margin: 0 0 12px; font-size: 14px; color: #9aa4ae; text-transform: uppercase; letter-spacing: .05em; }
   .stats { display: flex; flex-wrap: wrap; gap: 24px; }
-  .stat b { display: block; font-size: 26px; color: #fff; }
+  .stat b { display: block; font-size: 26px; color: #fff; font-variant-numeric: tabular-nums; }
   .stat span { font-size: 12px; color: #9aa4ae; }
+  .scroll { max-height: 320px; overflow-y: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   td, th { padding: 4px 6px; text-align: left; border-bottom: 1px solid #232830; }
+  th { color: #9aa4ae; font-weight: 600; position: sticky; top: 0; background: #171c22; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
   code { color: #f0b37e; word-break: break-all; }
+  .empty { color: #6b7580; font-size: 13px; font-style: italic; }
   .bar { fill: #4f9dde; } .label { fill: #c9d1d9; font-size: 12px; }
+  .area { fill: #4f9dde; fill-opacity: .25; stroke: #4f9dde; stroke-width: 1.5; }
+  .axis text { fill: #9aa4ae; font-size: 11px; } .axis path, .axis line { stroke: #3a414a; }
 </style>
 </head>
 <body>
-<header><h1>IoT Honeypot &mdash; attack overview</h1></header>
+<header><h1>IoT Honeypot &mdash; attack overview</h1><span id="updated"></span></header>
+<div id="error"></div>
 <div class="grid">
-  <div class="card" style="grid-column: 1 / -1"><h2>Summary</h2><div id="stats" class="stats"></div></div>
+  <div class="card wide"><h2>Summary</h2><div id="stats" class="stats"></div></div>
+  <div class="card wide"><h2>Sessions over time</h2><svg id="timeline" width="100%"></svg></div>
   <div class="card"><h2>Sessions by country</h2><svg id="countries" width="100%"></svg></div>
   <div class="card"><h2>Top credentials tried</h2><svg id="creds" width="100%"></svg></div>
+  <div class="card"><h2>Top attacker IPs</h2><div class="scroll"><table id="ips"></table></div></div>
   <div class="card"><h2>MITRE ATT&amp;CK techniques</h2><table id="attack"></table></div>
-  <div class="card"><h2>Top commands</h2><table id="commands"></table></div>
-  <div class="card"><h2>Payload hashes (SHA-256)</h2><table id="hashes"></table></div>
-  <div class="card"><h2>Blocked IPs</h2><table id="blocked"></table></div>
+  <div class="card"><h2>Top commands (URLs defanged)</h2><div class="scroll"><table id="commands"></table></div></div>
+  <div class="card"><h2>Payload URLs (defanged)</h2><div class="scroll"><table id="urls"></table></div></div>
+  <div class="card"><h2>Payload hashes (SHA-256)</h2><div class="scroll"><table id="hashes"></table></div></div>
+  <div class="card"><h2>Blocked IPs</h2><div class="scroll"><table id="blocked"></table></div></div>
 </div>
 <script>
+const REFRESH_MS = 60000;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const defang = u => { const [s, r] = String(u).split("://"); if (r === undefined) return u.replace(/\./g, "[.]");
+  const i = r.indexOf("/"), host = i < 0 ? r : r.slice(0, i), path = i < 0 ? "" : r.slice(i);
+  return `${s.replace("http", "hxxp")}://${host.replace(/\./g, "[.]")}${path}`; };
+const defangText = t => String(t).replace(/\b(?:https?|ftp|tftp):\/\/[^\s'";|&]+/gi, defang);
+const fmt = d3.format(",");
+
+function emptyNote(sel, show) {
+  const el = document.querySelector(sel), note = el.parentNode.querySelector(".empty");
+  if (show && !note) el.insertAdjacentHTML("afterend", '<div class="empty">Nothing recorded yet.</div>');
+  if (!show && note) note.remove();
+}
+
 function barChart(sel, rows, key, val) {
   rows = rows.slice(0, 10);
+  const svg = d3.select(sel); svg.selectAll("*").remove();
+  emptyNote(sel, !rows.length);
   const w = document.querySelector(sel).clientWidth || 380, rowH = 24, labelW = 150;
-  const svg = d3.select(sel).attr("height", rows.length * rowH + 4);
-  const x = d3.scaleLinear().domain([0, d3.max(rows, d => d[val]) || 1]).range([0, w - labelW - 40]);
+  svg.attr("height", rows.length * rowH + 4);
+  const x = d3.scaleLinear().domain([0, d3.max(rows, d => d[val]) || 1]).range([0, Math.max(w - labelW - 50, 10)]);
   const g = svg.selectAll("g").data(rows).join("g").attr("transform", (d, i) => `translate(0,${i * rowH})`);
+  g.append("title").text(d => `${d[key]}: ${d[val]}`);
   g.append("text").attr("class", "label").attr("y", 16).text(d => String(d[key]).slice(0, 22));
   g.append("rect").attr("class", "bar").attr("x", labelW).attr("y", 4).attr("height", rowH - 8).attr("width", d => x(d[val]));
-  g.append("text").attr("class", "label").attr("x", d => labelW + x(d[val]) + 6).attr("y", 16).text(d => d[val]);
+  g.append("text").attr("class", "label").attr("x", d => labelW + x(d[val]) + 6).attr("y", 16).text(d => fmt(d[val]));
 }
+
+function timeline(sel, rows) {
+  const svg = d3.select(sel); svg.selectAll("*").remove();
+  emptyNote(sel, !rows.length);
+  if (!rows.length) { svg.attr("height", 0); return; }
+  const data = rows.map(r => ({t: new Date(r.time), n: r.sessions}));
+  const w = document.querySelector(sel).clientWidth || 800, h = 180, m = {t: 8, r: 12, b: 24, l: 36};
+  svg.attr("height", h);
+  const x = d3.scaleTime().domain(d3.extent(data, d => d.t)).range([m.l, w - m.r]);
+  const y = d3.scaleLinear().domain([0, d3.max(data, d => d.n) || 1]).nice().range([h - m.b, m.t]);
+  svg.append("path").datum(data).attr("class", "area")
+     .attr("d", d3.area().x(d => x(d.t)).y0(y(0)).y1(d => y(d.n)).curve(d3.curveMonotoneX));
+  svg.append("g").attr("class", "axis").attr("transform", `translate(0,${h - m.b})`).call(d3.axisBottom(x).ticks(Math.max(w / 110, 2)));
+  svg.append("g").attr("class", "axis").attr("transform", `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickFormat(d3.format("d")));
+}
+
+// cells: plain strings are escaped; {html} is trusted markup built here; {n} is right-aligned number
 function table(sel, header, rows) {
-  const t = d3.select(sel);
+  const t = d3.select(sel); t.selectAll("*").remove();
+  emptyNote(sel, !rows.length);
+  if (!rows.length) return;
   t.append("tr").selectAll("th").data(header).join("th").text(d => d);
   t.selectAll("tr.r").data(rows).join("tr").attr("class", "r")
-    .selectAll("td").data(r => r).join("td").html(d => d);
+    .selectAll("td").data(r => r).join("td")
+    .attr("class", d => d && d.n !== undefined ? "n" : null)
+    .html(d => d && d.html !== undefined ? d.html : d && d.n !== undefined ? fmt(d.n) : esc(d));
 }
-const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const code = s => ({html: `<code>${esc(s)}</code>`});
+const num = n => ({n: n ?? 0});
 
-Promise.all([fetch("/api/iocs").then(r => r.json()), fetch("/api/blocked").then(r => r.json())]).then(([d, blocked]) => {
-  const s = d.summary || {};
-  const stats = [["Sessions", s.sessions], ["Unique IPs", s.unique_ips], ["Failed logins", s.failed_logins],
-                 ["Successful logins", s.successful_logins], ["Sessions w/ commands", s.sessions_with_commands],
-                 ["Payload hashes", s.unique_payload_hashes], ["IPs blocked", Object.keys(blocked).length]];
-  d3.select("#stats").selectAll("div").data(stats).join("div").attr("class", "stat")
-    .html(([k, v]) => `<b>${v ?? 0}</b><span>${k}</span>`);
-  barChart("#countries", d.by_country || [], "country", "sessions");
-  barChart("#creds", d.credentials || [], "credential", "count");
-  table("#attack", ["ID", "Technique", "Sessions"], (d.attack_techniques || []).map(t => [esc(t.id), esc(t.name), t.sessions]));
-  table("#commands", ["Command", "Count"], (d.commands || []).slice(0, 15).map(c => [`<code>${esc(c.command)}</code>`, c.count]));
-  table("#hashes", ["SHA-256"], (d.sha256 || []).map(h => [`<code>${esc(h)}</code>`]));
-  table("#blocked", ["IP", "Reason", "Blocked at"], Object.entries(blocked).map(([ip, b]) => [esc(ip), esc(b.reason), esc(b.blocked_at)]));
-});
+async function getJSON(url) {
+  const r = await fetch(url, {cache: "no-store"});
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  return r.json();
+}
+
+async function load() {
+  const err = document.getElementById("error");
+  try {
+    const [d, blocked] = await Promise.all([getJSON("/api/iocs"), getJSON("/api/blocked")]);
+    err.style.display = "none";
+    const s = d.summary || {};
+    const stats = [["Sessions", s.sessions], ["Unique IPs", s.unique_ips], ["Failed logins", s.failed_logins],
+                   ["Successful logins", s.successful_logins], ["Sessions w/ commands", s.sessions_with_commands],
+                   ["Payload hashes", s.unique_payload_hashes], ["IPs blocked", Object.keys(blocked).length]];
+    d3.select("#stats").selectAll("div").data(stats).join("div").attr("class", "stat")
+      .html(([k, v]) => `<b>${fmt(v ?? 0)}</b><span>${esc(k)}</span>`);
+    timeline("#timeline", d.timeline || []);
+    barChart("#countries", d.by_country || [], "country", "sessions");
+    barChart("#creds", d.credentials || [], "credential", "count");
+    table("#ips", ["IP", "Country", "Sessions", "Failed"], (d.ips || []).slice(0, 25)
+      .map(r => [code(r.src_ip), r.country, num(r.sessions), num(r.failed_logins)]));
+    table("#attack", ["ID", "Technique", "Sessions"], (d.attack_techniques || []).map(t =>
+      [{html: `<a href="https://attack.mitre.org/techniques/${esc(t.id.replace(".", "/"))}/" target="_blank" rel="noopener" style="color:#4f9dde">${esc(t.id)}</a>`},
+       t.name, num(t.sessions)]));
+    table("#commands", ["Command", "Count"], (d.commands || []).map(c => [code(defangText(c.command)), num(c.count)]));
+    table("#urls", ["URL"], (d.urls || []).map(u => [code(defang(u))]));
+    table("#hashes", ["SHA-256"], (d.sha256 || []).map(h => [code(h)]));
+    table("#blocked", ["IP", "Reason", "Blocked at"], Object.entries(blocked)
+      .sort((a, b) => String(b[1].blocked_at).localeCompare(String(a[1].blocked_at)))
+      .map(([ip, b]) => [code(ip), b.reason, String(b.blocked_at ?? "").replace("T", " ").slice(0, 19)]));
+    document.getElementById("updated").textContent =
+      `data ${s.last_event ? "up to " + s.last_event : "empty"} · refreshed ${new Date().toLocaleTimeString()}`;
+  } catch (e) {
+    err.textContent = `Could not load data (${e.message}). Retrying in ${REFRESH_MS / 1000}s.`;
+    err.style.display = "block";
+  }
+}
+load();
+setInterval(load, REFRESH_MS);
 </script>
 </body>
 </html>
