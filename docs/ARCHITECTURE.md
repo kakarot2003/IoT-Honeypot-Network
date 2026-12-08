@@ -6,9 +6,24 @@
    `cowrie.session.connect`, `cowrie.client.version`, `cowrie.login.failed`, `cowrie.login.success`,
    `cowrie.command.input`, `cowrie.session.file_download`, `cowrie.session.closed`.
 2. **`log_parser.py`** groups events by `session` into one row each and writes `data/sessions.csv`. List fields are stored as JSON strings.
-3. **`ioc_extractor.py`** reads the sessions and writes `data/iocs.json`: summary counts, per-IP stats, top credentials and commands, URLs and their hosts, payload hashes, ATT&CK technique counts, and sessions by country.
-4. **`ips_blocker.py`** reads the raw log directly, so it doesn't depend on the other jobs, and adds `DROP` rules for offenders. State is kept in `data/blocked.json`.
-5. **`dashboard/app.py`** serves `iocs.json` and `blocked.json` as JSON APIs. The D3 page renders them.
+3. **`ioc_extractor.py`** reads the sessions and writes `data/iocs.json`: summary counts, per-IP stats, top credentials and commands, URLs and their hosts, payload hashes, ATT&CK technique counts, sessions by country, and a timeline (hourly, or daily for captures longer than three days). With `--feed` it also writes `data/ioc_feed.csv` (`type,value,count,first_seen,last_seen`).
+4. **`report.py`** turns `iocs.json` + `blocked.json` into `data/report.md`, with URLs defanged.
+5. **`ips_blocker.py`** reads the raw log directly, so it doesn't depend on the other jobs, and adds `DROP` rules for offenders. State is kept in `data/blocked.json` (current blocks) and `data/released.json` (IPs unblocked by `--unblock` or `--expire-days`, and when).
+6. **`dashboard/app.py`** serves `iocs.json` and `blocked.json` as JSON APIs (503 if a file is unreadable). The D3 page renders them and refreshes every minute. D3 is served from `dashboard/static/`, so the page loads no third-party code.
+
+Missing input files are skipped with a warning, so the cron jobs run cleanly before Cowrie has logged anything.
+
+## IPS decisions
+
+| Condition (per IP, IPv4 only) | Action |
+|---|---|
+| internal range or in `config/whitelist.txt` | never blocked |
+| any `cowrie.session.file_download`, or a command running `wget` / `curl` / `tftp` / `ftpget` | block, reason `payload_download` |
+| failed logins ≥ `--max-failed` (default 5) | block, reason `failed_logins>=N` |
+| blocked longer than `--expire-days` | unblock, record in `released.json` |
+| in `released.json` | only sessions that started after the release count |
+
+Each run with `--apply` also re-adds every rule in `blocked.json`, because iptables rules don't survive a reboot.
 
 ## ATT&CK tagging
 

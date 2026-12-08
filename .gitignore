@@ -3,3 +3,6 @@ __pycache__/
 data/
 honeypot/var/
 *.mmdb
+.pytest_cache/
+.ruff_cache/
+*.tmp

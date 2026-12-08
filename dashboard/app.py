@@ -9,14 +9,20 @@ from pathlib import Path
 from flask import Flask, jsonify, render_template
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = Path(os.environ.get("HONEYPOT_DATA", ROOT / "data"))
+DATA = Path(os.environ.get("HONEYPOT_DATA") or ROOT / "data")
 
 app = Flask(__name__)
 
 
-def _read(name: str, default):
+def _serve(name: str, default):
+    """Return a data file as JSON; the default if it doesn't exist yet, 503 if unreadable."""
     path = DATA / name
-    return json.loads(path.read_text()) if path.exists() else default
+    if not path.exists():
+        return jsonify(default)
+    try:
+        return jsonify(json.loads(path.read_text()))
+    except (OSError, ValueError) as exc:
+        return jsonify({"error": f"{name} unreadable: {exc.__class__.__name__}"}), 503
 
 
 @app.get("/")
@@ -26,12 +32,12 @@ def index():
 
 @app.get("/api/iocs")
 def iocs():
-    return jsonify(_read("iocs.json", {"summary": {"sessions": 0}}))
+    return _serve("iocs.json", {"summary": {"sessions": 0}})
 
 
 @app.get("/api/blocked")
 def blocked():
-    return jsonify(_read("blocked.json", {}))
+    return _serve("blocked.json", {})
 
 
 if __name__ == "__main__":
