@@ -52,6 +52,18 @@ def read_events(paths: list[Path]) -> pd.DataFrame:
     return df
 
 
+def _duration(closed: pd.DataFrame) -> float | None:
+    """Session length in seconds. Cowrie 2.x logs `duration` (s); newer releases log `duration_ms`."""
+    if closed.empty:
+        return None
+    row = closed.iloc[0]
+    for col, scale in (("duration", 1.0), ("duration_ms", 1000.0)):
+        value = pd.to_numeric(row.get(col), errors="coerce")
+        if pd.notna(value):
+            return float(value) / scale
+    return None
+
+
 def build_sessions(events: pd.DataFrame, geo: GeoResolver | None = None) -> pd.DataFrame:
     """Collapse raw events into one record per session."""
     if events.empty:
@@ -84,7 +96,7 @@ def build_sessions(events: pd.DataFrame, geo: GeoResolver | None = None) -> pd.D
             "dst_port": first.get("dst_port"),
             "start": ev["timestamp"].min(),
             "end": ev["timestamp"].max(),
-            "duration": float(closed["duration"].iloc[0]) if "duration" in closed and not closed.empty else None,
+            "duration": _duration(closed),
             "client_version": version["version"].iloc[0] if "version" in version and not version.empty else None,
             "failed_logins": len(failed),
             "successful_login": not success.empty,

@@ -278,3 +278,22 @@ def test_dashboard_reports_corrupt_file(tmp_path, monkeypatch):
     r = dashboard.app.test_client().get("/api/iocs")
     assert r.status_code == 503 and "error" in r.get_json()
     assert dashboard.app.test_client().get("/static/d3.v7.min.js").status_code == 200
+
+
+def test_duration_ms_from_newer_cowrie(tmp_path):
+    path = write_events(tmp_path, [
+        ev("cowrie.session.connect", session="n1"),
+        ev("cowrie.session.closed", session="n1", duration_ms=45886),
+        ev("cowrie.session.connect", session="o1"),
+        ev("cowrie.session.closed", session="o1", duration=3.2),
+        ev("cowrie.session.connect", session="x1"),
+    ])
+    s = log_parser.build_sessions(log_parser.read_events([path])).set_index("session")
+    assert s.loc["n1", "duration"] == 45.886
+    assert s.loc["o1", "duration"] == 3.2
+    assert s.loc["x1", "duration"] is None or pd_isna(s.loc["x1", "duration"])
+
+
+def pd_isna(v):
+    import pandas as pd
+    return pd.isna(v)
