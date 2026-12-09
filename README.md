@@ -1,8 +1,25 @@
 # Healthcare IoT Honeypot & Active IPS
 
+[![tests](https://github.com/kakarot2003/IoT-Honeypot-Network/actions/workflows/tests.yml/badge.svg)](https://github.com/kakarot2003/IoT-Honeypot-Network/actions/workflows/tests.yml)
+
 An SSH/Telnet honeypot that poses as an exposed hospital telemetry gateway, logs automated botnet attacks, extracts Indicators of Compromise (IoCs), maps attacker behaviour to MITRE ATT&CK, and automatically blocks repeat offenders at the host firewall.
 
 I built it to study how opportunistic scanners and IoT botnets (Mirai-style) break into poorly secured embedded devices, and to test automated containment rules without risking production infrastructure.
+
+## Results from a live deployment
+
+Deployed on AWS EC2 (Sydney) for about 18 hours in December 2026:
+
+- **First attack within 2 minutes** of going online, and roughly **435 sessions** in total.
+- **38% of sessions logged in with a factory-default password**: no exploit needed.
+- Captured a complete **Mirai-style HiSilicon probe**: shell escape (`enable`/`system`/`sh`), `/bin/busybox HISILICON`, a hunt for writable and executable directories, then a CPU check.
+- **6 malware download scripts** captured with their SHA-256 hashes.
+- The IPS **blocked 12 IPs** (6 brute force, 6 malware download), each within 5 minutes, with every block confirmed in `iptables`.
+
+The write-up, with the ATT&CK breakdown, indicators and lessons learned (including what the IPS missed and a false indicator), is in **[docs/FINDINGS.md](docs/FINDINGS.md)**.
+
+![Dashboard, rendered from the synthetic sample data](docs/img/dashboard.png)
+<sub>Dashboard shown with the synthetic sample data from `sample_data/`, not the live capture.</sub>
 
 ## How it works
 
@@ -48,7 +65,7 @@ dashboard/       Flask app + D3.js page (D3 vendored in static/, no CDN)
 config/          whitelist.txt (IPs the IPS must never block)
 sample_data/     synthetic Cowrie events for tests and demos (not real attacks)
 tests/           pytest suite
-docs/            architecture, deployment notes, sample report
+docs/            architecture, deployment notes, findings from the live run, sample report
 ```
 
 ## Try it locally (no server needed)
