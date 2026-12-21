@@ -35,7 +35,7 @@ test:          ## run the test suite
 
 lint:          ## ruff + shellcheck
 	ruff check .
-	shellcheck scripts/setup.sh
+	shellcheck scripts/setup.sh scripts/check_isolation.sh
 
 sample:        ## regenerate the synthetic sample (deterministic)
 	$(PY) sample_data/make_sample.py

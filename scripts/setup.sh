@@ -45,6 +45,12 @@ add_rule() {
   pos=$((pos + 1))
 }
 add_rule -s "$HONEYNET" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+# Never let the container reach the cloud metadata service (instance credentials, user data)
+# or the VPC's private ranges, even over the HTTP/S that's allowed below.
+add_rule -s "$HONEYNET" -d 169.254.0.0/16 -j DROP
+add_rule -s "$HONEYNET" -d 10.0.0.0/8 -j DROP
+add_rule -s "$HONEYNET" -d 172.16.0.0/12 -j DROP
+add_rule -s "$HONEYNET" -d 192.168.0.0/16 -j DROP
 add_rule -s "$HONEYNET" -p udp --dport 53 -j RETURN
 if [[ "$ALLOW_DOWNLOADS" == "1" ]]; then
   add_rule -s "$HONEYNET" -p tcp -m multiport --dports 80,443 -m limit --limit 20/min -j RETURN
