@@ -8,13 +8,14 @@ I built it to study how opportunistic scanners and IoT botnets (Mirai-style) bre
 
 ## Results from a live deployment
 
-Deployed on AWS EC2 (Sydney) for about 18 hours in December 2026:
+Deployed on AWS EC2 (Sydney) for **12.5 days** in December 2026:
 
-- **First attack within 2 minutes** of going online, and roughly **435 sessions** in total.
-- **38% of sessions logged in with a factory-default password**: no exploit needed.
+- **7,407 attack sessions from 1,141 unique IPs**, the first within 2 minutes of going online; the busiest day saw 699.
+- **36% of sessions logged in with a factory-default password**: no exploit needed.
 - Captured a complete **Mirai-style HiSilicon probe**: shell escape (`enable`/`system`/`sh`), `/bin/busybox HISILICON`, a hunt for writable and executable directories, then a CPU check.
-- **6 malware download scripts** captured with their SHA-256 hashes.
-- The IPS **blocked 12 IPs** (6 brute force, 6 malware download), each within 5 minutes, with every block confirmed in `iptables`.
+- **16 malware download URLs** and **15 unique payload hashes** captured.
+- The IPS **blocked 210 IPs** automatically (brute force or malware download), each within 5 minutes.
+- **Containment verified** on the live host: SSH out and the cloud metadata service blocked from the honeypot.
 
 The write-up, with the ATT&CK breakdown, indicators and lessons learned (including what the IPS missed and a false indicator), is in **[docs/FINDINGS.md](docs/FINDINGS.md)**.
 
