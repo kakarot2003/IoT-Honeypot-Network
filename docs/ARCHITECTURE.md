@@ -50,5 +50,10 @@ These are keyword rules, so they're easy to read and explain but can produce fal
 INPUT       ─┐
 DOCKER-USER ─┴─► HONEYPOT-IPS  (one DROP rule per blocked IP)
 DOCKER-USER ──► egress rules for 172.30.0.0/24:
-                ESTABLISHED → allow, DNS → allow, HTTP/S (rate-limited) → allow, everything else → DROP
+                ESTABLISHED → allow,
+                169.254.0.0/16 (cloud metadata) and private ranges → DROP,
+                DNS → allow, HTTP/S (rate-limited) → allow, everything else → DROP
 ```
+
+`scripts/check_isolation.sh` checks this from inside the honeypot network: SSH out and the metadata service must be blocked, and HTTP out allowed (blocked when `ALLOW_DOWNLOADS=0`).
+One known gap: traffic from the container to the host itself (for example the admin sshd on 22022) goes through `INPUT`, not `DOCKER-USER`, so these rules don't cover it. The admin sshd only accepts keys.

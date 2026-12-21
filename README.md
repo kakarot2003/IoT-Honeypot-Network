@@ -54,13 +54,14 @@ Internet / botnet scanners
 - **Active IPS:** `ips_blocker.py` blocks an IP after 5 failed logins (configurable) or straight away if it tries to fetch a payload (`wget`, `curl`, `tftp`, `ftpget`). Blocks go into a dedicated `HONEYPOT-IPS` iptables chain, hooked into both `INPUT` and `DOCKER-USER`. Docker-published ports skip `INPUT`, so that second hook is needed. Internal ranges and `config/whitelist.txt` are never blocked. It handles IPv4 only, since the honeypot is published on IPv4. It does a dry run unless `--apply` is passed.
 - **Block lifecycle:** blocks expire after 30 days by default (`--expire-days`), and `--unblock IP` / `--list` manage them by hand. A released IP is only blocked again for activity *after* its release, so old log lines can't undo an unblock.
 - **Reporting:** `ioc_extractor.py --feed` writes a flat IoC CSV (IPs, URLs, hosts, hashes) for a SIEM or blocklist, and `report.py` writes a Markdown threat report with ATT&CK links. URLs are defanged (`hxxp://…[.]…`) in the report and the dashboard so nobody clicks live malware links. See [docs/SAMPLE_REPORT.md](docs/SAMPLE_REPORT.md).
-- **Egress control:** `setup.sh` stops the honeypot subnet from opening new outbound connections, except DNS and rate-limited HTTP/S (needed so Cowrie can fetch and hash payloads). That way a compromised container can't be used to attack anyone else.
+- **Egress control:** `setup.sh` stops the honeypot subnet from opening new outbound connections, except DNS and rate-limited HTTP/S (needed so Cowrie can fetch and hash payloads). The cloud metadata service and private ranges are always blocked. That way a compromised container can't be used to attack anyone else; `check_isolation.sh` verifies it.
 
 ## Repo layout
 
 ```text
 honeypot/        docker-compose.yml, Cowrie config (etc/cowrie.cfg, etc/userdb.txt)
-scripts/         log_parser.py, geolocation.py, ioc_extractor.py, ips_blocker.py, report.py, setup.sh
+scripts/         log_parser.py, geolocation.py, ioc_extractor.py, ips_blocker.py, report.py,
+                 setup.sh, check_isolation.sh
 dashboard/       Flask app + D3.js page (D3 vendored in static/, no CDN)
 config/          whitelist.txt (IPs the IPS must never block)
 sample_data/     synthetic Cowrie events for tests and demos (not real attacks)

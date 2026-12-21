@@ -30,6 +30,11 @@
    tail -f honeypot/var/log/cowrie/cowrie.json
    ```
 
+   Then check the container can't be used to attack anything else (expects `[+] Containment OK`):
+   ```bash
+   sudo ./scripts/check_isolation.sh
+   ```
+
 6. **Optional GeoIP:** download `GeoLite2-City.mmdb` and `GeoLite2-ASN.mmdb` from MaxMind (free account) and put them in `data/`. The cron job picks them up automatically; without them countries show as `unknown`.
 
 7. **View the dashboard** from your laptop:
